@@ -14,20 +14,21 @@ function signToken(user) {
       name: user.name,
     },
     JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+    { expiresIn: process.env.JWT_EXPIRES_IN || '1h' }
   );
 }
 
 // POST /api/v1/auth/register
 router.post('/register', async (req, res, next) => {
   try {
-    const { name, email, password, phone, role } = req.body;
+    const { name, email, password, phone } = req.body;
+    // Always enforce role: 'patient' regardless of any role sent by client
     const user = await User.create({
       name,
       email,
       password,
       phone,
-      role: role || 'patient',
+      role: 'patient',
     });
 
     const token = signToken(user);

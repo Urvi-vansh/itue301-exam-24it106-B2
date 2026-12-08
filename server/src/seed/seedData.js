@@ -1,7 +1,7 @@
 const { User } = require('../models/User');
 const { Doctor } = require('../models/Doctor');
 const { Appointment } = require('../models/Appointment');
-const { calculateFee } = require('../utils/feeCalculator');
+const { calculateFee, toMidnightUTC } = require('../utils/feeCalculator');
 const { invalidatePrefix } = require('../services/cacheService');
 
 async function seedIfEmpty() {
@@ -89,7 +89,7 @@ async function seedIfEmpty() {
 
   const apptCount = await Appointment.countDocuments();
   if (apptCount === 0 && doctors.length >= 3) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toMidnightUTC(new Date());
     await Appointment.create([
       {
         appointmentNo: 'MS-1001',

@@ -4,6 +4,7 @@ const { Appointment } = require('../models/Appointment');
 const { authGuard } = require('../middleware/authGuard');
 const { authorize } = require('../middleware/authorize');
 const { getCached, setCached, invalidatePrefix } = require('../services/cacheService');
+const { toMidnightUTC } = require('../utils/feeCalculator');
 
 const router = express.Router();
 
@@ -62,10 +63,11 @@ router.get('/:id/booked-slots', authGuard, async (req, res, next) => {
       });
     }
 
+    const bookingDate = toMidnightUTC(String(date));
     const appointments = await Appointment.find({
       doctorId: req.params.id,
-      date: String(date),
-      status: { $in: ['booked', 'checked-in', 'in-consultation', 'completed'] },
+      date: bookingDate,
+      status: { $ne: 'cancelled' },
     })
       .select('timeSlot -_id')
       .lean();
@@ -92,6 +94,40 @@ router.post('/', authGuard, authorize('admin'), async (req, res, next) => {
 
     invalidatePrefix('doctors:');
     return res.status(201).json({
+      success: true,
+      doctor,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// PATCH /api/v1/doctors/:id (doctor toggles availability and invalidates cache)
+router.patch('/:id', authGuard, authorize('doctor'), async (req, res, next) => {
+  try {
+    const doctor = await Doctor.findById(req.params.id);
+    if (!doctor) {
+      return res.status(404).json({
+        success: false,
+        message: 'Doctor not found.',
+      });
+    }
+
+    if (req.body && req.body.isAvailable !== undefined) {
+      if (typeof req.body.isAvailable !== 'boolean') {
+        return res.status(400).json({
+          success: false,
+          message: 'isAvailable must be a boolean.',
+        });
+      }
+      doctor.isAvailable = req.body.isAvailable;
+    } else {
+      doctor.isAvailable = !doctor.isAvailable;
+    }
+
+    await doctor.save();
+    invalidatePrefix('doctors:');
+    return res.json({
       success: true,
       doctor,
     });

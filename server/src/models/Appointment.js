@@ -21,9 +21,8 @@ const appointmentSchema = new mongoose.Schema(
       required: [true, 'Doctor ID is required'],
     },
     date: {
-      type: String,
+      type: Date,
       required: [true, 'Appointment date is required'],
-      match: [/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format'],
     },
     timeSlot: {
       type: String,
@@ -40,12 +39,13 @@ const appointmentSchema = new mongoose.Schema(
         values: VISIT_TYPES,
         message: 'Visit type must be in-person or video',
       },
+      default: 'in-person',
     },
     fee: {
       type: Number,
       required: [true, 'Fee is required'],
-      min: [80, 'Fee must be at least ₹80'],
-      max: [10000, 'Fee cannot exceed ₹10,000'],
+      min: [0, 'Fee must be at least ₹0'],
+      max: [5000, 'Fee cannot exceed ₹5,000'],
     },
     status: {
       type: String,
@@ -60,7 +60,7 @@ const appointmentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Prevent double-booking the same doctor at the same date & timeSlot for active appointments
+// Compound index to enforce unique active doctor slot per date & timeSlot
 appointmentSchema.index(
   { doctorId: 1, date: 1, timeSlot: 1 },
   {
@@ -70,6 +70,9 @@ appointmentSchema.index(
     },
   }
 );
+
+// Compound index for fast patient appointment history sorted newest first
+appointmentSchema.index({ patientId: 1, date: -1 });
 
 const Appointment = mongoose.model('Appointment', appointmentSchema, 'Appointment');
 

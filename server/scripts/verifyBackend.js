@@ -55,9 +55,11 @@ function request(baseUrl, path, options = {}) {
         email: 'riya@medislot.in',
         password: 'Password123',
         phone: '9876501234',
+        role: 'admin',
       },
     });
     assert.strictEqual(reg.status, 201);
+    assert.strictEqual(reg.data.role, 'patient', 'Register must ignore client role and force patient');
     assert.ok(reg.data.token);
     const patientToken = reg.data.token;
 

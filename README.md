@@ -19,27 +19,38 @@ Full-stack appointment booking and visit-tracking platform built with **React + 
 ### Backend (`server/`)
 - **Mongoose Collections (`server/src/models/`)**: `User`, `Doctor`, `Appointment` with schema-level `required`, `unique`, `enum`, `min`/`max`, `match`, and a partial unique index preventing double-booking (`doctorId + date + timeSlot`) for active appointments.
 - **Middleware (`server/src/middleware/`)**:
-  - `requestLogger` — Global logger on every request.
-  - `authGuard` — JWT verification on protected routes.
-  - `authorize(...roles)` — Role-based access control.
+  - `requestLogger` — Global logger logging `[METHOD] [PATH] [STATUS] [RESPONSE-TIME ms]` via `res.on('finish')`.
+  - `authGuard` — JWT verification (`1h` expiry) attaching `req.user = { id, role }` and returning `401` if missing/invalid/expired.
+  - `authorize(...roles)` — Role-based access control returning `403` when unauthorized.
+  - `validateAppointment` — Validates `doctorId` (`mongoose.isValidObjectId`), non-past `date`, allowed `timeSlot`, and `visitType` before any database call.
 - **Performance & Async (`server/src/services/cacheService.js`, `server/src/events/clinicEvents.js`)**:
   - `node-cache` caches `GET /api/v1/doctors` (`X-Cache: HIT|MISS`) and invalidates on doctor mutations.
   - Custom `ClinicEventEmitter` (`EventEmitter`) processes async booking confirmations, status transitions, and cancellations without blocking API responses.
 
 ## REST API (`/api/v1/`)
-- `POST /api/v1/auth/register`
-- `POST /api/v1/auth/login`
-- `GET /api/v1/auth/me`
-- `GET /api/v1/doctors`
-- `GET /api/v1/doctors/:id/booked-slots`
+- `POST /api/v1/auth/register` (Public — forces `role: 'patient'`)
+- `POST /api/v1/auth/login` (Public — issues `1h` JWT with `id` and `role`)
+- `GET /api/v1/auth/me` (Authenticated)
+- `GET /api/v1/doctors` (Public — `node-cache`)
+- `GET /api/v1/doctors/:id/booked-slots` (Authenticated)
 - `POST /api/v1/doctors` (`admin`)
-- `PATCH /api/v1/doctors/:id/availability` (`doctor`, `admin`)
-- `GET /api/v1/appointments/my`
+- `PATCH /api/v1/doctors/:id` (`doctor` — toggles `isAvailable` and invalidates cache)
+- `GET /api/v1/appointments/my` (`patient`)
 - `GET /api/v1/appointments` (`doctor`, `admin`)
-- `POST /api/v1/appointments`
-- `PATCH /api/v1/appointments/:appointmentNo/cancel`
-- `PATCH /api/v1/appointments/:appointmentNo/status` (`doctor`, `admin`)
+- `POST /api/v1/appointments` (`patient` — `validateAppointment` + server fee rule)
+- `PATCH /api/v1/appointments/:id/cancel` (Owner only — `403` if not owner)
+- `PATCH /api/v1/appointments/:id/status` (`doctor`)
 - `GET /api/v1/health` & `GET /api/v1/metrics`
+
+### Richardson Maturity Model
+This API reaches **Level 2 (Resources, HTTP Verbs, and Status Codes)** of the Richardson Maturity Model.
+It exposes distinct resource-oriented URIs (`/api/v1/doctors`, `/api/v1/appointments/:id/cancel`) paired with semantic HTTP methods (`GET`, `POST`, `PATCH`) and standard HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`), without implementing Level 3 HATEOAS hypermedia links.
+
+### Mapped Database Errors (Task 4)
+`errorHandler` translates Mongoose/MongoDB errors into clean JSON without exposing stack traces:
+- **`ValidationError` → `400`**: `{ "success": false, "message": "Phone number must be exactly 10 digits", "errors": ["Phone number must be exactly 10 digits"] }`
+- **Duplicate Key (`11000`) → `409`**: `{ "success": false, "message": "Duplicate value for email." }`
+- **`CastError` → `400`**: `{ "success": false, "message": "Invalid identifier format for _id." }`
 
 ## Running Locally
 

@@ -57,7 +57,7 @@ export default function DoctorPanel() {
   async function handleToggleAvailability(doctor) {
     setError('');
     try {
-      const { data } = await apiRequest(`/doctors/${doctor._id}/availability`, {
+      const { data } = await apiRequest(`/doctors/${doctor._id}`, {
         method: 'PATCH',
         token,
         body: { isAvailable: !doctor.isAvailable },
@@ -160,15 +160,6 @@ export default function DoctorPanel() {
                                 }
                               >
                                 {nextAction.label}
-                              </button>
-                            )}
-                            {['booked', 'checked-in', 'in-consultation'].includes(appt.status) && (
-                              <button
-                                type="button"
-                                className="btn-small btn-danger-outline"
-                                onClick={() => handleStatusChange(appt.appointmentNo, 'cancelled')}
-                              >
-                                Cancel
                               </button>
                             )}
                           </td>

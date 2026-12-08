@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { ALLOWED_TIME_SLOTS, derivePayableFee } from '../utils/dateFormat';
+import { ALLOWED_TIME_SLOTS, derivePayableFee, formatDateDDMMYYYY } from '../utils/dateFormat';
 
 export default function BookAppointmentPage() {
   const { token, logout } = useAuth();
@@ -99,7 +99,11 @@ export default function BookAppointmentPage() {
         },
       });
       setSuccessMsg(
-        `Appointment confirmed! Appointment No: ${data.appointment.appointmentNo} (${data.appointment.doctorName}, ${data.appointment.date} at ${data.appointment.timeSlot}, ₹${data.appointment.fee})`
+        `Appointment confirmed! Appointment No: ${data.appointment.appointmentNo} (${
+          data.appointment.doctorName
+        }, ${formatDateDDMMYYYY(data.appointment.date)} at ${data.appointment.timeSlot}, ₹${
+          data.appointment.fee
+        })`
       );
       setBookedSlots((prev) => [...prev, timeSlot]);
     } catch (err) {

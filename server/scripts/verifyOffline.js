@@ -6,7 +6,8 @@ const mongoose = require('mongoose');
 const { User } = require('../src/models/User');
 const { Doctor } = require('../src/models/Doctor');
 const { Appointment } = require('../src/models/Appointment');
-const { calculateFee, ALLOWED_TIME_SLOTS } = require('../src/utils/feeCalculator');
+const { calculateFee, ALLOWED_TIME_SLOTS, toMidnightUTC } = require('../src/utils/feeCalculator');
+const { errorHandler } = require('../src/middleware/errorHandler');
 const {
   getCached,
   setCached,
@@ -51,14 +52,64 @@ async function run() {
   assert.ok(docErr.errors.specialization);
   assert.ok(docErr.errors.consultationFee, 'min consultationFee check');
 
+  const overMaxDoc = new Doctor({ name: 'Dr Max', specialization: 'Cardiology', consultationFee: 6000 });
+  assert.ok(overMaxDoc.validateSync().errors.consultationFee, 'max 5000 consultationFee check');
+
+  // Verify Appointment Date type, default visitType, compound indexes, and midnight UTC helper
+  const midnight = toMidnightUTC('2026-12-09');
+  assert.strictEqual(midnight.toISOString(), '2026-12-09T00:00:00.000Z');
+  const defaultAppt = new Appointment({
+    appointmentNo: `MS-${Date.now()}123`,
+    patientId: new mongoose.Types.ObjectId(),
+    doctorId: new mongoose.Types.ObjectId(),
+    date: midnight,
+    timeSlot: '09:00',
+    fee: 500,
+  });
+  assert.strictEqual(defaultAppt.visitType, 'in-person');
+  assert.strictEqual(defaultAppt.status, 'booked');
+  assert.strictEqual(defaultAppt.validateSync(), undefined);
+
+  const apptIndexes = Appointment.schema.indexes().map(([fields]) => Object.keys(fields).join(','));
+  assert.ok(apptIndexes.includes('doctorId,date,timeSlot'), 'Missing doctorId+date+timeSlot index');
+  assert.ok(apptIndexes.includes('patientId,date'), 'Missing patientId+date index');
+
+  // Verify errorHandler mapping: ValidationError -> 400, 11000 -> 409, CastError -> 400
+  const makeMockRes = () => {
+    const out = { statusCode: 0, body: null };
+    return {
+      out,
+      status(code) {
+        out.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        out.body = payload;
+        return this;
+      },
+    };
+  };
+  const rVal = makeMockRes();
+  errorHandler(badUser.validateSync(), {}, rVal, () => {});
+  assert.strictEqual(rVal.out.statusCode, 400);
+  assert.ok(Array.isArray(rVal.out.body.errors) && rVal.out.body.errors.length > 0);
+
+  const rDup = makeMockRes();
+  errorHandler({ code: 11000, keyPattern: { email: 1 } }, {}, rDup, () => {});
+  assert.strictEqual(rDup.out.statusCode, 409);
+
+  const rCast = makeMockRes();
+  errorHandler({ name: 'CastError', path: '_id' }, {}, rCast, () => {});
+  assert.strictEqual(rCast.out.statusCode, 400);
+
   const badAppt = new Appointment({
     appointmentNo: 'INVALID',
     patientId: new mongoose.Types.ObjectId(),
     doctorId: new mongoose.Types.ObjectId(),
-    date: '08-12-2026',
+    date: 'not-a-date',
     timeSlot: '14:00',
     visitType: 'phone',
-    fee: 10,
+    fee: -5,
     status: 'unknown',
   });
   const apptErr = badAppt.validateSync();
@@ -140,6 +191,44 @@ async function run() {
       headers: { Authorization: `Bearer ${patientToken}` },
     });
     assert.strictEqual(forbiddenRes.status, 403);
+
+    // validateAppointment middleware checks (before any DB call)
+    const invalidObjIdRes = await fetch(`${baseUrl}/appointments`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${patientToken}`,
+      },
+      body: JSON.stringify({
+        doctorId: 'not-an-object-id',
+        date: '2099-01-01',
+        timeSlot: '09:00',
+        visitType: 'video',
+      }),
+    });
+    assert.strictEqual(invalidObjIdRes.status, 400);
+
+    const pastDateRes = await fetch(`${baseUrl}/appointments`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${patientToken}`,
+      },
+      body: JSON.stringify({
+        doctorId: new mongoose.Types.ObjectId().toString(),
+        date: '2020-01-01',
+        timeSlot: '09:00',
+        visitType: 'video',
+      }),
+    });
+    assert.strictEqual(pastDateRes.status, 400);
+
+    // 404 handler returns { success: false, message } with no stack trace
+    const notFoundRes = await fetch(`${baseUrl}/unknown-route`);
+    const notFoundData = await notFoundRes.json();
+    assert.strictEqual(notFoundRes.status, 404);
+    assert.strictEqual(notFoundData.success, false);
+    assert.strictEqual(notFoundData.stack, undefined);
 
     const metricsRes = await fetch(`${baseUrl}/metrics`);
     const metricsData = await metricsRes.json();
