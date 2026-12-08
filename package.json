@@ -1,0 +1,12 @@
+{
+  "name": "medislot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MediSlot multi-speciality clinic appointment & visit management platform",
+  "scripts": {
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build:client": "npm --prefix client run build",
+    "verify:server": "npm --prefix server run verify"
+  }
+}
