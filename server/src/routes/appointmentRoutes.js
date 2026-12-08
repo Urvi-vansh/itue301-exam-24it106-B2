@@ -7,6 +7,7 @@ const { authorize } = require('../middleware/authorize');
 const { validateAppointment } = require('../middleware/validateAppointment');
 const { calculateFee, APPOINTMENT_STATUSES, toMidnightUTC } = require('../utils/feeCalculator');
 const { clinicEvents } = require('../events/clinicEvents');
+const appointmentEvents = require('../events/appointmentEvents');
 
 const router = express.Router();
 
@@ -125,6 +126,13 @@ router.post('/', authGuard, authorize('patient'), validateAppointment, async (re
       .populate('patientId', 'name email phone');
 
     // Non-blocking background work via Node.js EventEmitter
+    appointmentEvents.emit('appointment-booked', {
+      appointmentNo: created.appointmentNo,
+      doctorName: doctor.name,
+      date: bookingDate.toISOString().slice(0, 10),
+      timeSlot,
+    });
+
     clinicEvents.emit('appointment:booked', {
       appointmentNo: created.appointmentNo,
       patientEmail: req.user.email,

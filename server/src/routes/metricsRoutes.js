@@ -1,6 +1,7 @@
 const express = require('express');
 const { getCacheMetrics } = require('../services/cacheService');
 const { clinicEvents } = require('../events/clinicEvents');
+const appointmentEvents = require('../events/appointmentEvents');
 
 const router = express.Router();
 
@@ -19,6 +20,7 @@ router.get('/metrics', (_req, res) => {
   res.json({
     success: true,
     cache: getCacheMetrics(),
+    reminders: appointmentEvents.getStats(),
     events: clinicEvents.getStats(),
   });
 });

@@ -1,6 +1,6 @@
 require('dotenv').config();
-const { connectDB, disconnectDB } = require('./config/db');
-const { seedIfEmpty } = require('./seed/seedData');
+const { connectDB, disconnectDB } = require('../config/db');
+const { seedIfEmpty } = require('./seedData');
 
 (async () => {
   try {

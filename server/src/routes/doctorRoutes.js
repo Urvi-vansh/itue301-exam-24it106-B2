@@ -3,7 +3,13 @@ const { Doctor } = require('../models/Doctor');
 const { Appointment } = require('../models/Appointment');
 const { authGuard } = require('../middleware/authGuard');
 const { authorize } = require('../middleware/authorize');
-const { getCached, setCached, invalidatePrefix } = require('../services/cacheService');
+const {
+  DOCTORS_ALL_CACHE_KEY,
+  getCached,
+  setCached,
+  deleteCacheKey,
+  invalidatePrefix,
+} = require('../services/cacheService');
 const { toMidnightUTC } = require('../utils/feeCalculator');
 
 const router = express.Router();
@@ -14,7 +20,10 @@ router.get('/', async (req, res, next) => {
   try {
     const availableOnly = req.query.available === 'true';
     const specialization = req.query.specialization ? String(req.query.specialization).trim() : '';
-    const cacheKey = `doctors:avail=${availableOnly}:spec=${specialization.toLowerCase()}`;
+    const isUnfiltered = !availableOnly && !specialization;
+    const cacheKey = isUnfiltered
+      ? DOCTORS_ALL_CACHE_KEY
+      : `doctors:avail=${availableOnly}:spec=${specialization.toLowerCase()}`;
 
     const cached = getCached(cacheKey);
     if (cached.hit) {
@@ -126,6 +135,7 @@ router.patch('/:id', authGuard, authorize('doctor'), async (req, res, next) => {
     }
 
     await doctor.save();
+    deleteCacheKey(DOCTORS_ALL_CACHE_KEY);
     invalidatePrefix('doctors:');
     return res.json({
       success: true,

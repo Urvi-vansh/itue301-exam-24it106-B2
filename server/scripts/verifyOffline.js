@@ -9,12 +9,15 @@ const { Appointment } = require('../src/models/Appointment');
 const { calculateFee, ALLOWED_TIME_SLOTS, toMidnightUTC } = require('../src/utils/feeCalculator');
 const { errorHandler } = require('../src/middleware/errorHandler');
 const {
+  DOCTORS_ALL_CACHE_KEY,
   getCached,
   setCached,
-  invalidatePrefix,
+  deleteCacheKey,
   getCacheMetrics,
 } = require('../src/services/cacheService');
 const { clinicEvents } = require('../src/events/clinicEvents');
+const appointmentEvents = require('../src/events/appointmentEvents');
+require('../src/listeners/reminderListener');
 const { createApp } = require('../src/app');
 const { JWT_SECRET } = require('../src/middleware/authGuard');
 
@@ -135,8 +138,9 @@ async function run() {
     '12:30',
   ]);
 
-  // 3. node-cache hit/miss & invalidation measurement
-  const cacheKey = 'doctors:avail=false:spec=';
+  // 3. node-cache hit/miss & single-key doctors:all invalidation measurement
+  assert.strictEqual(DOCTORS_ALL_CACHE_KEY, 'doctors:all');
+  const cacheKey = DOCTORS_ALL_CACHE_KEY;
   const miss = getCached(cacheKey);
   assert.strictEqual(miss.hit, false);
   const sampleDoctors = [{ _id: '1', name: 'Dr. Meera Nair', consultationFee: 500 }];
@@ -144,14 +148,15 @@ async function run() {
   const hit = getCached(cacheKey);
   assert.strictEqual(hit.hit, true);
   assert.strictEqual(hit.value.length, 1);
-  invalidatePrefix('doctors:');
+  deleteCacheKey(cacheKey);
   assert.strictEqual(getCached(cacheKey).hit, false);
   const cacheMetrics = getCacheMetrics();
   assert.strictEqual(cacheMetrics.hits, 1);
   assert.strictEqual(cacheMetrics.misses, 2);
 
-  // 4. Custom Node.js EventEmitter non-blocking background execution
+  // 4. Custom Node.js EventEmitter non-blocking background execution (appointmentEvents + reminderListener)
   const beforeCount = clinicEvents.getStats().processedCount;
+  const beforeReminders = appointmentEvents.getStats().processedCount;
   const emitStart = process.hrtime.bigint();
   clinicEvents.emit('appointment:booked', {
     appointmentNo: 'MS-1099',
@@ -160,14 +165,24 @@ async function run() {
     visitType: 'video',
     fee: 400,
   });
+  appointmentEvents.emit('appointment-booked', {
+    appointmentNo: 'MS-1099',
+    doctorName: 'Dr. Meera Nair',
+    date: '2026-12-10',
+    timeSlot: '09:00',
+  });
+  // Error case inside listener must be caught without crashing the process
+  appointmentEvents.emit('appointment-booked', {});
   const emitSyncMs = Number(process.hrtime.bigint() - emitStart) / 1e6;
   assert.strictEqual(
     clinicEvents.getStats().processedCount,
     beforeCount,
     'Listener work must execute asynchronously without blocking caller'
   );
-  await new Promise((r) => setTimeout(r, 40));
+  assert.strictEqual(appointmentEvents.getStats().processedCount, beforeReminders);
+  await new Promise((r) => setTimeout(r, 2150));
   assert.strictEqual(clinicEvents.getStats().processedCount, beforeCount + 1);
+  assert.strictEqual(appointmentEvents.getStats().processedCount, beforeReminders + 1);
 
   // 5. Express middleware (requestLogger, authGuard, authorize) via real HTTP
   const app = createApp();

@@ -3,6 +3,9 @@ const { connectDB } = require('./config/db');
 const { createApp } = require('./app');
 const { seedIfEmpty } = require('./seed/seedData');
 
+// Register event listeners once at server startup
+require('./listeners/reminderListener');
+
 const PORT = Number(process.env.PORT || 5000);
 
 async function start() {

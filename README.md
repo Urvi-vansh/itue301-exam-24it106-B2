@@ -78,3 +78,20 @@ Demo accounts (auto-seeded when DB is empty, password `Password123`):
 | --- | --- | --- |
 | Before lazy loading (eager import) | `283.36 kB` (`89.04 kB` gzip) | None |
 | After lazy loading (`React.lazy` + `Suspense`) | `280.49 kB` (`88.62 kB` gzip) | `4.20 kB` (`1.48 kB` gzip) |
+
+## Task 5 — Caching Response-Time Evidence (`GET /api/v1/doctors`)
+
+Record 3 `MISS` (`X-Cache: MISS`, e.g. after `PATCH /api/v1/doctors/:id` invalidates `doctors:all`) and 3 `HIT` (`X-Cache: HIT`) response times in Postman:
+
+| Request # | `X-Cache: MISS` (ms) | `X-Cache: HIT` (ms) |
+| --- | --- | --- |
+| Run 1 | `<fill from Postman>` | `<fill from Postman>` |
+| Run 2 | `<fill from Postman>` | `<fill from Postman>` |
+| Run 3 | `<fill from Postman>` | `<fill from Postman>` |
+| **Average** | `<avg MISS ms>` | `<avg HIT ms>` |
+
+Cache hits eliminate the MongoDB query and network round-trip by serving serialized doctor records directly from RAM via `node-cache`, lowering response latency and protecting the database during morning traffic spikes.
+
+## Task 5 — Scaling Analysis (3 Backend Instances Behind a Load Balancer)
+
+Running 3 Node.js instances breaks in-process state and naive concurrency checks because each instance only sees its own memory. First, `node-cache` becomes inconsistent across instances—invalidating `'doctors:all'` on instance 1 leaves stale doctor availability on instances 2 and 3—so replace it with a shared **Redis** cache. Second, an in-process `EventEmitter` loses pending 2-second reminders if that instance restarts or scales in, so move background jobs to a durable queue (**BullMQ on Redis** or **RabbitMQ**). Third, an application-level `findOne()` slot check before `create()` suffers a race condition when two simultaneous bookings hit different instances, so enforce atomicity in MongoDB via the unique partial index on `{ doctorId, date, timeSlot }` (mapping `11000` to `409`). Externalizing cache, job queues, and lock/uniqueness state keeps every API instance **stateless**, allowing any load-balanced node to serve any request safely.

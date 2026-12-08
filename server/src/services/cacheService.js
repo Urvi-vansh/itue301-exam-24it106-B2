@@ -3,6 +3,8 @@ const NodeCache = require('node-cache');
 const ttlSeconds = Number(process.env.CACHE_TTL_SECONDS || 60);
 const cache = new NodeCache({ stdTTL: ttlSeconds, checkperiod: 30, useClones: true });
 
+const DOCTORS_ALL_CACHE_KEY = 'doctors:all';
+
 const metrics = {
   hits: 0,
   misses: 0,
@@ -33,6 +35,14 @@ function setCached(key, value, missDurationMs = null) {
   }
 }
 
+function deleteCacheKey(key) {
+  const deleted = cache.del(key);
+  if (deleted > 0) {
+    metrics.invalidations += deleted;
+  }
+  return deleted;
+}
+
 function invalidatePrefix(prefix) {
   const keys = cache.keys().filter((k) => k.startsWith(prefix));
   if (keys.length > 0) {
@@ -55,8 +65,10 @@ function getCacheMetrics() {
 }
 
 module.exports = {
+  DOCTORS_ALL_CACHE_KEY,
   getCached,
   setCached,
+  deleteCacheKey,
   invalidatePrefix,
   clearAllCache,
   getCacheMetrics,
