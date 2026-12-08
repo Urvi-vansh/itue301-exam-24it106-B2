@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { ALLOWED_TIME_SLOTS, derivePayableFee } from '../utils/dateFormat';
 
 export default function BookAppointmentPage() {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
   const navigate = useNavigate();
 
   const [doctors, setDoctors] = useState([]);
@@ -42,7 +42,13 @@ export default function BookAppointmentPage() {
           setSelectedDoctorId(firstAvailable._id);
         }
       } catch (err) {
-        if (active) setError(err.message);
+        if (!active) return;
+        if (err.status === 401) {
+          logout();
+          navigate('/', { replace: true });
+          return;
+        }
+        setError(err.message);
       } finally {
         if (active) setLoadingDoctors(false);
       }
@@ -51,7 +57,7 @@ export default function BookAppointmentPage() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, logout, navigate]);
 
   useEffect(() => {
     if (!selectedDoctorId || !date || !token) return;
@@ -93,11 +99,15 @@ export default function BookAppointmentPage() {
         },
       });
       setSuccessMsg(
-        `Booked ${data.appointment.appointmentNo} with ${data.appointment.doctorName} on ${data.appointment.date} at ${data.appointment.timeSlot}.`
+        `Appointment confirmed! Appointment No: ${data.appointment.appointmentNo} (${data.appointment.doctorName}, ${data.appointment.date} at ${data.appointment.timeSlot}, ₹${data.appointment.fee})`
       );
       setBookedSlots((prev) => [...prev, timeSlot]);
-      setTimeout(() => navigate('/my-appointments'), 900);
     } catch (err) {
+      if (err.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
       setError(err.message);
     } finally {
       setSubmitting(false);
@@ -126,7 +136,14 @@ export default function BookAppointmentPage() {
         <div className="booking-grid">
           <form onSubmit={handleSubmit} className="card form-stack">
             {error && <div className="alert alert-error">{error}</div>}
-            {successMsg && <div className="alert alert-success">{successMsg}</div>}
+            {successMsg && (
+              <div className="alert alert-success">
+                <span>{successMsg}</span>{' '}
+                <Link to="/my-appointments" className="inline-link">
+                  View My Appointments →
+                </Link>
+              </div>
+            )}
 
             <label className="field">
               <span>Doctor</span>

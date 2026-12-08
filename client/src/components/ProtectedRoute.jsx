@@ -1,4 +1,4 @@
-import { Link, Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function ProtectedRoute({ children, requiredRole }) {
@@ -9,20 +9,7 @@ export default function ProtectedRoute({ children, requiredRole }) {
   }
 
   if (requiredRole && role !== requiredRole) {
-    return (
-      <section className="page-container">
-        <div className="card access-denied">
-          <h2>Access Restricted</h2>
-          <p>
-            This page requires the <strong>{requiredRole}</strong> role. You are currently signed in
-            as <strong>{role || 'unknown'}</strong>.
-          </p>
-          <Link to="/my-appointments" className="btn-primary">
-            Go to My Appointments
-          </Link>
-        </div>
-      </section>
-    );
+    return <Navigate to="/my-appointments" replace />;
   }
 
   return children;

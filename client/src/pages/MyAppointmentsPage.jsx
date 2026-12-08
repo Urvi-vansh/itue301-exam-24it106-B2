@@ -1,32 +1,54 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import AppointmentCard from '../components/AppointmentCard';
 
+const STATUS_OPTIONS = ['All', 'booked', 'checked-in', 'in-consultation', 'completed', 'cancelled'];
+const VISIT_TYPE_OPTIONS = ['All', 'in-person', 'video'];
+
 export default function MyAppointmentsPage() {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionMsg, setActionMsg] = useState('');
-
-  const fetchAppointments = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const { data } = await apiRequest('/appointments/my', { token });
-      setAppointments(data.appointments || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [visitTypeFilter, setVisitTypeFilter] = useState('All');
 
   useEffect(() => {
-    fetchAppointments();
-  }, [fetchAppointments]);
+    let active = true;
+
+    async function loadMyAppointments() {
+      setLoading(true);
+      setError('');
+      try {
+        const { data } = await apiRequest('/appointments/my', { token });
+        if (active) {
+          setAppointments(data.appointments || []);
+        }
+      } catch (err) {
+        if (!active) return;
+        if (err.status === 401) {
+          logout();
+          navigate('/', { replace: true });
+          return;
+        }
+        setError('Unable to load your appointments. Please try again.');
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadMyAppointments();
+    return () => {
+      active = false;
+    };
+  }, [token, logout, navigate]);
 
   async function handleCancel(appointmentNo) {
     setError('');
@@ -41,9 +63,20 @@ export default function MyAppointmentsPage() {
       );
       setActionMsg(`Appointment ${appointmentNo} has been cancelled.`);
     } catch (err) {
-      setError(err.message);
+      if (err.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+      setError(err.message || 'Unable to cancel appointment.');
     }
   }
+
+  const filteredAppointments = appointments.filter(
+    (a) =>
+      (statusFilter === 'All' || a.status === statusFilter) &&
+      (visitTypeFilter === 'All' || a.visitType === visitTypeFilter)
+  );
 
   return (
     <section className="page-container">
@@ -57,6 +90,38 @@ export default function MyAppointmentsPage() {
         </Link>
       </div>
 
+      <div className="card filter-bar">
+        <label className="filter-field">
+          <span>Status</span>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
+          >
+            {STATUS_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="filter-field">
+          <span>Visit Type</span>
+          <select
+            value={visitTypeFilter}
+            onChange={(e) => setVisitTypeFilter(e.target.value)}
+            aria-label="Filter by visit type"
+          >
+            {VISIT_TYPE_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
       {error && <div className="alert alert-error">{error}</div>}
       {actionMsg && <div className="alert alert-success">{actionMsg}</div>}
 
@@ -64,16 +129,22 @@ export default function MyAppointmentsPage() {
         <div className="card loading-state" role="status">
           Loading your appointments...
         </div>
-      ) : appointments.length === 0 ? (
+      ) : filteredAppointments.length === 0 ? (
         <div className="card empty-state">
-          <p>You have no appointments yet.</p>
-          <Link to="/book" className="btn-primary">
-            Book your first appointment
-          </Link>
+          <p>
+            {appointments.length === 0
+              ? 'You have no appointments yet.'
+              : 'No appointments match the selected filters.'}
+          </p>
+          {appointments.length === 0 && (
+            <Link to="/book" className="btn-primary">
+              Book your first appointment
+            </Link>
+          )}
         </div>
       ) : (
         <div className="appointments-grid">
-          {appointments.map((appt) => (
+          {filteredAppointments.map((appt) => (
             <AppointmentCard
               key={appt.appointmentNo}
               appointmentNo={appt.appointmentNo}

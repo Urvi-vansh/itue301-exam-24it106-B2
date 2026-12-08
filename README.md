@@ -60,3 +60,10 @@ Demo accounts (auto-seeded when DB is empty, password `Password123`):
 - Patient: `patient@medislot.in`
 - Doctor: `doctor@medislot.in`
 - Admin: `admin@medislot.in`
+
+## Performance Evidence (Task 2 — Lazy Loading `DoctorPanel`)
+
+| Build Mode | Main JS Bundle | Separate `DoctorPanel` Chunk |
+| --- | --- | --- |
+| Before lazy loading (eager import) | `283.36 kB` (`89.04 kB` gzip) | None |
+| After lazy loading (`React.lazy` + `Suspense`) | `280.49 kB` (`88.62 kB` gzip) | `4.20 kB` (`1.48 kB` gzip) |

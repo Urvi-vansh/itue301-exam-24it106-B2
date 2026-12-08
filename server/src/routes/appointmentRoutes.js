@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const { Appointment } = require('../models/Appointment');
 const { Doctor } = require('../models/Doctor');
 const { authGuard } = require('../middleware/authGuard');
@@ -164,9 +165,11 @@ router.post('/', authGuard, async (req, res, next) => {
 // PATCH /api/v1/appointments/:appointmentNo/cancel
 router.patch('/:appointmentNo/cancel', authGuard, async (req, res, next) => {
   try {
-    const appointment = await Appointment.findOne({
-      appointmentNo: req.params.appointmentNo,
-    });
+    const identifier = req.params.appointmentNo;
+    const query = mongoose.Types.ObjectId.isValid(identifier)
+      ? { $or: [{ appointmentNo: identifier }, { _id: identifier }] }
+      : { appointmentNo: identifier };
+    const appointment = await Appointment.findOne(query);
 
     if (!appointment) {
       return res.status(404).json({

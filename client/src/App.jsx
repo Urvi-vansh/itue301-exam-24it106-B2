@@ -19,7 +19,9 @@ export default function App() {
             <Suspense
               fallback={
                 <div className="page-container">
-                  <div className="card loading-state">Loading panel...</div>
+                  <div className="card loading-state" role="status">
+                    Loading doctor tools…
+                  </div>
                 </div>
               }
             >
